@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom AV Assistant</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#spoken">Skip to spoken messages</a>
+  <header class="top">
+    <div>
+      <h1>Classroom AV Assistant</h1>
+      <p class="sub">Local prototype · background blocker <span class="dot on" aria-hidden="true"></span> active
+        <span id="liveBadge" class="badge" hidden>Live mode: watching this Mac</span>
+        <span id="globalBadge" class="badge ok" hidden>Shortcuts work in any app</span>
+        <span id="localBadge" class="badge" hidden>Shortcuts only work while this page is focused</span></p>
+    </div>
+    <div id="helpBanner" class="help-banner" role="status" hidden>
+      HELP MODE: shortcuts are described, not performed. Press <kbd id="helpKey"></kbd> or Esc to leave.
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Spoken output (what the professor hears) -->
+    <section class="panel speak" id="spoken" aria-labelledby="spokenH">
+      <h2 id="spokenH">Spoken feedback</h2>
+      <p class="hint">Everything the assistant says aloud appears here.</p>
+      <div id="latest" class="latest" aria-live="polite" aria-atomic="true"></div>
+      <ol id="log" class="log" reversed aria-label="Message history"></ol>
+    </section>
+
+    <!-- Classroom -->
+    <section class="panel room-panel" aria-labelledby="roomH">
+      <h2 id="roomH">Classroom displays</h2>
+      <p class="hint">Keys 1–2: center main screens · Keys 3–6: wall TVs. Screens mirror the laptop unless a window is sent to them.</p>
+      <div class="room" id="room">
+        <div class="wall-label front">FRONT OF ROOM</div>
+        <div class="slot s1" data-screen="1"></div>
+        <div class="slot s2" data-screen="2"></div>
+        <div class="slot s3" data-screen="3"></div>
+        <div class="slot s4" data-screen="4"></div>
+        <div class="slot s5" data-screen="5"></div>
+        <div class="slot s6" data-screen="6"></div>
+        <div class="podium" aria-hidden="true"><span>🧑‍🏫 Podium laptop</span></div>
+        <div class="seats" aria-hidden="true"></div>
+        <div class="wall-label back">BACK OF ROOM</div>
+      </div>
+    </section>
+
+    <!-- Laptop -->
+    <section class="panel laptop" aria-labelledby="lapH">
+      <h2 id="lapH">Instructor laptop: open windows</h2>
+      <p class="hint">Click a window to bring it to the front (simulates the professor switching apps).</p>
+      <ul id="windows" class="windows"></ul>
+      <h3>Simulate opening an app</h3>
+      <div id="presets" class="presets"></div>
+      <form id="customForm" class="custom">
+        <label>App <input name="app" placeholder="e.g. Google Chrome" required></label>
+        <label>Window title <input name="title" placeholder="e.g. Inbox - Gmail"></label>
+        <button type="submit">Open</button>
+      </form>
+    </section>
+
+    <!-- Shortcuts -->
+    <section class="panel keys" aria-labelledby="keysH">
+      <h2 id="keysH">Shortcuts</h2>
+      <p class="hint">Press <kbd class="mod"></kbd> + key, or click a row.</p>
+      <ul id="shortcuts" class="shortcuts"></ul>
+    </section>
+
+    <!-- Block list -->
+    <section class="panel block" aria-labelledby="blockH">
+      <h2 id="blockH">Block list</h2>
+      <p class="hint">Any window whose app, site or title matches is kept off every screen (output turned off).</p>
+      <ul id="blocklist" class="chips"></ul>
+      <form id="blockForm" class="custom">
+        <label>Add entry <input name="entry" placeholder="e.g. Slack"></label>
+        <button type="submit">Add</button>
+      </form>
+      <h3>Undo history</h3>
+      <ol id="undo" class="undo" reversed></ol>
+    </section>
+  </main>
+
+  <div id="keycap" class="keycap" aria-hidden="true"></div>
+  <script src="app.js"></script>
+</body>
+</html>
