@@ -1,41 +1,59 @@
 #!/usr/bin/env python3
-"""Run the Classroom AV Assistant local demo.
+"""Run the Classroom AV Assistant local demo (macOS or Windows).
 
-    python3 run_demo.py            # simulated laptop + classroom, speaks aloud
-    python3 run_demo.py --live     # also react to the real frontmost window (macOS)
+    python3 run_demo.py            # Mac      (on Windows:  py run_demo.py)
+    python3 run_demo.py --live     # also react to the real window in front
     python3 run_demo.py --mute     # print messages instead of speaking
 
-Then use the shortcuts in the dashboard window (Ctrl+Option+letter on a Mac,
-Ctrl+Alt+letter elsewhere). Press Ctrl+Option+H for help mode.
+Shortcuts: Control+Option+letter on a Mac, Ctrl+Alt+letter on Windows.
+Press the shortcut with H for help mode.
 """
 from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
 
+# Window titles can contain any character; never crash printing them to an
+# old Windows console.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 # If pynput (for shortcuts that work in any app) isn't available here but the
 # project's .venv has it, re-launch with the .venv's Python automatically.
-_VENV_PY = Path(__file__).resolve().parent / ".venv" / "bin" / "python"
+_ROOT = Path(__file__).resolve().parent
+_VENV_PY = _ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 try:
     import pynput  # noqa: F401
 except ImportError:
     in_venv = sys.prefix != sys.base_prefix
     if _VENV_PY.exists() and not in_venv and "--no-global" not in sys.argv:
-        os.execv(str(_VENV_PY), [str(_VENV_PY), *sys.argv])
+        argv = [str(_VENV_PY), str(Path(__file__).resolve()), *sys.argv[1:]]
+        if sys.platform == "win32":  # execv is unreliable on Windows consoles
+            try:
+                sys.exit(subprocess.call(argv))
+            except KeyboardInterrupt:
+                sys.exit(0)
+        os.execv(argv[0], argv)
 
 from assistant.core import Assistant
 from assistant.server import App, serve
 from assistant.speech import Speaker
 
 DASHBOARD_TITLE = "Classroom AV Assistant"
+IS_MAC = sys.platform == "darwin"
+IS_WINDOWS = sys.platform == "win32"
 
 MODIFIERS = {
-    # name: (browser modifier flags, spoken label)
+    # name: (modifier flags, spoken label)
     "ctrl+alt": ({"ctrl": True, "alt": True, "shift": False, "meta": False},
-                 "Control Option" if sys.platform == "darwin" else "Control Alt"),
+                 "Control Option" if IS_MAC else "Control Alt"),
     "ctrl+shift": ({"ctrl": True, "alt": False, "shift": True, "meta": False}, "Control Shift"),
 }
 
@@ -47,36 +65,20 @@ def seed(a: Assistant):
     a.open_window("Microsoft PowerPoint", "Lecture 12 - Recursion.pptx", announce=False)
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--mute", action="store_true", help="print instead of speaking")
-    p.add_argument("--voice", help="macOS voice name, e.g. Samantha")
-    p.add_argument("--rate", type=int, default=210, help="speech rate (words per minute)")
-    p.add_argument("--live", action="store_true", help="watch the real frontmost window (macOS)")
-    p.add_argument("--modifier", choices=MODIFIERS, default="ctrl+alt",
-                   help="shortcut modifier (ctrl+shift avoids VoiceOver's Ctrl+Option keys)")
-    p.add_argument("--no-browser", action="store_true", help="don't open the dashboard automatically")
-    p.add_argument("--debug-keys", action="store_true",
-                   help="print every Control/Option key combo the global listener sees")
-    p.add_argument("--no-global", action="store_true",
-                   help="only accept shortcuts while the dashboard page is focused")
-    args = p.parse_args()
-
-    flags, label = MODIFIERS[args.modifier]
-    speaker = Speaker(enabled=not args.mute, voice=args.voice, rate=args.rate)
-    assistant = Assistant(speak=speaker, modifier_label=label)
-    seed(assistant)
-    app = App(assistant, extra={"modifier": flags, "live": args.live, "title": DASHBOARD_TITLE,
-                                "global_hotkeys": False})
-
-    if not args.no_global:
+def start_hotkeys(app: App, flags: dict, debug: bool):
+    try:
+        from assistant.hotkeys import accessibility_trusted, start_global_hotkeys
+    except ImportError:
+        pass
+    else:
         try:
-            from assistant.hotkeys import accessibility_trusted, start_global_hotkeys
-            start_global_hotkeys(lambda k, s: app.press(k, s, "global"), flags, debug=args.debug_keys)
-            if args.debug_keys:
-                print("Key test on: hold Control or Option and press a key; each one is printed here.")
-            trusted = accessibility_trusted()
+            start_global_hotkeys(lambda k, s: app.press(k, s, "global"), flags, debug=debug)
+        except ImportError:
+            pass
+        else:
+            if debug:
+                print("Key test on: shortcut-style key combos are printed here.")
+            trusted = accessibility_trusted()  # None on Windows: no permission needed
             app.extra["global_hotkeys"] = trusted is not False
             if trusted is False:
                 print("\n  Shortcuts only work while the dashboard is focused, because macOS hasn't")
@@ -86,16 +88,49 @@ def main():
                 print("  then quit Terminal completely (Cmd+Q), reopen it and run the demo again.\n")
             else:
                 print("Global shortcuts on: they work in any app.")
-        except ImportError:
-            print("pynput not installed, so shortcuts only work while the dashboard is focused.")
-            print("  To fix:  python3 -m venv .venv && .venv/bin/pip install pynput")
+            return
+    print("pynput not installed, so shortcuts only work while the dashboard is focused. To fix:")
+    if IS_WINDOWS:
+        print(r"  py -m venv .venv   then   .venv\Scripts\pip install -r requirements.txt")
+    else:
+        print("  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--mute", action="store_true", help="print instead of speaking")
+    p.add_argument("--voice", help="voice name, e.g. Samantha (Mac) or 'Microsoft Zira Desktop' (Windows)")
+    p.add_argument("--rate", type=int, default=210, help="speech rate (words per minute)")
+    p.add_argument("--live", action="store_true", help="watch the real window in front (Mac/Windows)")
+    p.add_argument("--modifier", choices=MODIFIERS, default="ctrl+alt",
+                   help="shortcut modifier (ctrl+shift avoids VoiceOver's Ctrl+Option keys on a Mac)")
+    p.add_argument("--no-browser", action="store_true", help="don't open the dashboard automatically")
+    p.add_argument("--debug-keys", action="store_true",
+                   help="print every shortcut-style key combo the global listener sees")
+    p.add_argument("--no-global", action="store_true",
+                   help="only accept shortcuts while the dashboard page is focused")
+    args = p.parse_args()
+
+    flags, label = MODIFIERS[args.modifier]
+    speaker = Speaker(enabled=not args.mute, voice=args.voice, rate=args.rate)
+    if not args.mute and not speaker.enabled:
+        print("No speech engine found on this computer; messages will be printed only.")
+    assistant = Assistant(speak=speaker, modifier_label=label)
+    seed(assistant)
+    app = App(assistant, extra={"modifier": flags, "live": args.live, "title": DASHBOARD_TITLE,
+                                "global_hotkeys": False})
+
+    if not args.no_global:
+        start_hotkeys(app, flags, args.debug_keys)
 
     if args.live:
-        if sys.platform != "darwin":
-            print("--live only works on macOS; continuing in simulated mode.")
-        else:
-            from assistant.live import LiveWatcher
+        from assistant.live import LiveWatcher, supported
+        if supported():
             LiveWatcher(app, DASHBOARD_TITLE).start()
+        else:
+            print("--live only works on macOS and Windows; continuing in simulated mode.")
+            app.extra["live"] = False
 
     server = serve(app, "127.0.0.1", args.port)
     url = f"http://127.0.0.1:{args.port}/"

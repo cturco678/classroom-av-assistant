@@ -6,7 +6,17 @@ screen identification, routing windows to screens by location, and preventative 
 does not yet connect to the real AV control hardware. The six classroom displays are simulated
 on a visual dashboard so sighted viewers can follow what is happening.
 
-Works best on **macOS**: speech uses the built-in `say` command, chimes use `afplay`.
+Works on **Windows** (what Prof. Venky uses) and **macOS**. It uses each system's built-in
+voice and sounds, with no extra speech software:
+
+| | Windows | macOS |
+|---|---|---|
+| Shortcuts | **Ctrl + Alt** + key | **Control + Option** + key |
+| Speech / chimes | Built-in Windows voice + system sounds | `say` + `afplay` |
+| Shortcuts in any app | Works out of the box, and our shortcuts are swallowed so the app in front doesn't also react | Needs a one-time permission (see below) |
+| Live mode (`--live`) | Works out of the box | Needs Accessibility permission for window titles |
+
+Every push is automatically tested on both a Windows and a Mac machine (GitHub Actions, see the *Actions* tab).
 
 - [Setup](#setup)
 - [Run it](#run-it)
@@ -17,49 +27,63 @@ Works best on **macOS**: speech uses the built-in `say` command, chimes use `afp
 
 ## Setup
 
-You need Python 3.10 or newer (`python3 --version`).
+You need Python 3.10 or newer, and the only dependency is `pynput` (it makes shortcuts work in
+any app). Without it the demo still runs, but shortcuts only work while the dashboard page is focused.
+
+### Windows
+
+1. Install Python from [python.org](https://www.python.org/downloads/windows/) (tick **"Add python.exe to PATH"** in the installer).
+2. Open **Command Prompt** or **PowerShell**:
+
+```bat
+git clone https://github.com/cturco678/classroom-av-assistant.git
+cd classroom-av-assistant
+py -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+No permissions are needed. (No git? On the GitHub page use **Code → Download ZIP** and unzip it.)
+
+### macOS
 
 ```bash
-git clone <this repo's URL>
-cd <repo folder>
+git clone https://github.com/cturco678/classroom-av-assistant.git
+cd classroom-av-assistant
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-The only dependency is `pynput`, which makes shortcuts work in any app. Without it the demo
-still runs, but shortcuts only work while the dashboard page is focused.
-
-**One-time macOS permission (for shortcuts in any app):** open System Settings → Privacy &
+**One-time permission (for shortcuts in any app):** open System Settings → Privacy &
 Security, and turn on your Terminal app under both **Accessibility** and **Input Monitoring**.
 Then quit Terminal fully (Cmd+Q) and reopen it.
 
 ## Run it
 
-```bash
-python3 run_demo.py
-```
+| Windows | macOS |
+|---|---|
+| `py run_demo.py` | `python3 run_demo.py` |
 
 The dashboard opens in your browser at http://127.0.0.1:8765 and you'll hear *"Classroom
 assistant ready."* `run_demo.py` switches to the `.venv` automatically.
 
-- **Keep the Terminal window open.** Closing it or pressing Ctrl+C stops the assistant, and the dashboard then shows connection errors.
-- The dashboard header says either **"Shortcuts work in any app"** (green) or **"Shortcuts only work while this page is focused"**. The second one means the macOS permission above isn't on yet.
-- Run the tests with `python3 -m unittest -v`.
+- **Keep the Terminal / Command Prompt window open.** Closing it or pressing Ctrl+C stops the assistant, and the dashboard then shows connection errors.
+- The dashboard header says either **"Shortcuts work in any app"** (green) or **"Shortcuts only work while this page is focused"**. On a Mac, the second one means the permission above isn't on yet.
+- Run the tests with `py -m unittest discover -s tests` (Windows) or `python3 -m unittest discover -s tests` (Mac).
 
 | Option | What it does |
 |---|---|
-| `--live` | (macOS) Also watch the **real** frontmost window. Open Gmail in Chrome and the simulated screens go dark with a chime. |
+| `--live` | Also watch the **real** window in front. Open Gmail in Chrome and the simulated screens go dark with a chime. |
 | `--mute` | Print messages instead of speaking. |
-| `--voice Samantha --rate 190` | Choose the macOS voice and speed. |
-| `--modifier ctrl+shift` | Use Control+Shift instead of Control+Option (see the conflict audit below). |
-| `--debug-keys` | Print every Control/Option key combo the program sees. Useful if shortcuts don't respond. |
+| `--voice "Microsoft Zira Desktop"` / `--voice Samantha` | Choose the voice (Windows / Mac). `--rate 190` sets the speed. |
+| `--modifier ctrl+shift` | Use Control+Shift instead of Control+Option/Alt (see the conflict audit below). |
+| `--debug-keys` | Print every shortcut-style key combo the program sees. Useful if shortcuts don't respond. |
 | `--no-global` | Only accept shortcuts while the dashboard page is focused. |
 | `--port 8766` | Use a different port, e.g. if you see "Address already in use". |
 
 ## Shortcuts
 
-Every shortcut is **Control + Option + key** on a Mac (Control + Alt on Windows), with all three keys held together.
-Not Command: Cmd+Option+I opens Chrome DevTools instead.
+Every shortcut is **Ctrl + Alt + key** on Windows and **Control + Option + key** on a Mac, with all
+three keys held together. (On a Mac use Control, not Command: Cmd+Option+I opens Chrome DevTools instead.)
 
 | Key | Action | Doc item |
 |---|---|---|
@@ -107,11 +131,12 @@ the professor hears.
 
 ## Demo walkthrough
 
-About 5 minutes. **Every step uses Control + Option + the key shown**: "press W" means Control + Option + W.
+About 5 minutes. **Every step uses the shortcut modifier plus the key shown**: "press W" means
+Control + Option + W on a Mac, or Ctrl + Alt + W on Windows.
 
 ### Before you start
 
-1. Run `python3 run_demo.py` and keep Terminal open.
+1. Run `python3 run_demo.py` (Mac) or `py run_demo.py` (Windows) and keep that window open.
 2. Check that the header shows the green **"Shortcuts work in any app"** tag.
 3. Turn the volume up, connect to the projector, and make the browser full screen (Control + Cmd + F).
 4. If you rehearsed, restart (Control + C in Terminal, then run it again) so the demo starts fresh with **help mode off**.
@@ -189,9 +214,11 @@ Point at the room map (screens 1–2 front, TVs 3–6 on the walls) and the spok
 | Problem | Fix |
 |---|---|
 | It *describes* instead of doing things | Help mode is on. Press **Esc** or Control + Option + H. |
-| Nothing happens when you press keys | Hold Control **and** Option, not Command. Check Terminal is still open. Try `--debug-keys`. |
-| Shortcuts only work on the dashboard | Turn on the macOS permission in [Setup](#setup), then fully quit and reopen Terminal. |
-| Page shows connection errors | The program stopped. Run `python3 run_demo.py` again and refresh. |
+| Nothing happens when you press keys | Hold both modifier keys (Control + Option on Mac, Ctrl + Alt on Windows). Check the program window is still open. Try `--debug-keys`. |
+| Shortcuts only work on the dashboard | Mac: turn on the permission in [Setup](#setup), then fully quit and reopen Terminal. Windows: check `pynput` is installed. |
+| Shortcuts don't work in one Windows app | Windows doesn't let normal programs see keys while a "Run as administrator" window is in front. |
+| `python3` opens the Microsoft Store (Windows) | Use `py` instead of `python3`. |
+| Page shows connection errors | The program stopped. Run it again and refresh. |
 | "Address already in use" | The demo is already running in another window. Close it or use `--port 8766`. |
 | No sound | Check the volume and the Mac's output device. |
 
@@ -212,20 +239,26 @@ Point at the room map (screens 1–2 front, TVs 3–6 on the walls) and the spok
   VO+A read all, VO+B, VO+U rotor, VO+W, …) conflict directly with Control+Option+letter.
   For a blind user running VoiceOver this is the most important conflict. Options:
   `--modifier ctrl+shift`, Control+Option+Cmd, or VoiceOver's "lock VO keys" setting. **Confirm with Prof. Venky.**
-- On Windows, Ctrl+Alt behaves like AltGr on some international keyboards. NVDA and JAWS use Insert or Caps Lock as their modifier, so they don't conflict.
-- A few Control+Option+digit combos may be taken by other tools on some setups. Check this on the classroom laptop.
+- **Windows (Venky's setup):**
+  - NVDA, JAWS and Narrator use Insert or Caps Lock as their modifier, so they don't conflict with Ctrl+Alt+letter.
+  - The screen readers' own launch shortcuts (NVDA Ctrl+Alt+N, JAWS Ctrl+Alt+J) don't use any of our keys.
+  - Office apps do use some Ctrl+Alt combos (e.g. Word's Ctrl+Alt+1 heading style). The assistant **swallows** its own shortcuts on Windows, so only the assistant reacts and the app in front doesn't.
+  - On non-US keyboards Ctrl+Alt is the same as AltGr, which types characters like @ or €. If the classroom keyboard isn't US English, use `--modifier ctrl+shift`.
+  - Some Intel graphics drivers use Ctrl+Alt+arrow keys to rotate the screen. We don't use arrow keys.
+- A few combos may be taken by other tools on a particular machine. Check on the classroom computer with `--debug-keys`.
 
 ## Project layout
 
 ```
 run_demo.py            start here (options, demo windows, starts everything)
 assistant/core.py      all the logic: screens, block list, shortcuts, undo (unit tested)
-assistant/speech.py    chime + speech via macOS say/afplay
-assistant/hotkeys.py   global shortcuts (work in any app) via pynput
-assistant/live.py      optional: watch the real frontmost macOS window
+assistant/speech.py    chime + speech (Windows built-in voice, or macOS say/afplay)
+assistant/hotkeys.py   global shortcuts (work in any app) via pynput, Windows + Mac
+assistant/live.py      optional: watch the real window in front, Windows + Mac
 assistant/server.py    small local web server + live updates
 web/                   the visual dashboard (HTML/CSS/JS)
-tests/test_core.py     unit tests
+tests/                 unit tests + smoke.py (starts the real program and presses shortcuts)
+.github/workflows/     runs all tests on Windows and Mac after every push
 ```
 
 The modules can be developed in parallel, as the doc suggests. To reach the hardware stage,
