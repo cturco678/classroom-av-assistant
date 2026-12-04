@@ -455,10 +455,10 @@ def check_and_block():
 if __name__ == "__main__":
     auto.UIAutomationInitializerInThread()
     
-    keyboard.add_hotkey('shift+alt+a', block_current_window)
-    keyboard.add_hotkey('shift+alt+u', undo_last_block)
-    keyboard.add_hotkey('shift+alt+q', describe_open_screens)
-    keyboard.add_hotkey('shift+alt+l', read_blocklist_aloud)
+    keyboard.add_hotkey('shift+windows+a', block_current_window)
+    keyboard.add_hotkey('shift+windows+u', undo_last_block)
+    keyboard.add_hotkey('shift+windows+q', describe_open_screens)
+    keyboard.add_hotkey('shift+windows+l', read_blocklist_aloud)
     
     print("Blocker is running!")
     print(f"Blocklist saved at: {BLOCKLIST_FILE}")
