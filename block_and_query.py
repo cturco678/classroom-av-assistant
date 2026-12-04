@@ -47,7 +47,9 @@ APP_FRIENDLY_NAMES = {
     "excel.exe": "Microsoft Excel",
     "spotify.exe": "Spotify",
     "discord.exe": "Discord",
-    "slack.exe": "Slack"
+    "slack.exe": "Slack",
+    "whatsapp.exe": "WhatsApp",
+    "whatsapp.root.exe": "WhatsApp"
 }
 
 def format_window_summary(hwnd, raw_title):
@@ -162,16 +164,29 @@ def describe_open_screens():
 
 #shorthand mappings for simplicity
 GOOGLE_APP_NAMES = {
-    "://google.com": "Google Docs",
-    "://google.com": "Google Sheets",
-    "://google.com": "Google Slides",
-    "://google.com": "Google Forms",
-    "://google.com": "Google Calendar",
-    "://google.com": "Google Drive",
-    "://google.com": "Gmail",
-    "://google.com": "Google Meet",
-    "://google.com": "Google Chat"
+    "docs.google.com/document": "Google Docs",
+    "docs.google.com/spreadsheets": "Google Sheets",
+    "docs.google.com/presentation": "Google Slides",
+    "docs.google.com/forms": "Google Forms",
+    "docs.google.com": "Google Docs Home",
+    "calendar.google.com": "Google Calendar",
+    "drive.google.com": "Google Drive",
+    "mail.google.com": "Gmail",
+    "meet.google.com": "Google Meet",
+    "chat.google.com": "Google Chat",
+    "slack.com" : "Slack"
 }
+
+def format_friendly_app_name(exe_name):
+    """Converts an executable name like 'whatsapp.root.exe' into a clean spoken name."""
+    clean = exe_name.lower().strip()
+    if clean in APP_FRIENDLY_NAMES:
+        return APP_FRIENDLY_NAMES[clean]
+    
+    # Strip '.root.exe' or '.exe' without stripping 'app' from words like 'whatsapp'
+    base = clean.removesuffix(".root.exe").removesuffix(".exe")
+    return base.replace(".", " ").title()
+
 
 def read_blocklist_aloud():
     """Reads all currently blocked apps and websites aloud in a natural format."""
@@ -187,21 +202,13 @@ def read_blocklist_aloud():
     speech_parts = []
 
     if apps:
-        # Format .exe names into friendly spoken names (e.g., 'notepad.exe' -> 'Notepad')
-        friendly_apps = [
-            APP_FRIENDLY_NAMES.get(app, app.replace(".exe", "").replace("app", "").title())
-            for app in apps
-        ]
+        friendly_apps = [format_friendly_app_name(app) for app in apps]
         speech_parts.append("Blocked apps: " + ", ".join(friendly_apps) + ".")
     else:
         speech_parts.append("No blocked apps.")
 
     if sites:
-        # Format Google app paths into friendly names, keep regular domains clean
-        friendly_sites = [
-            GOOGLE_APP_NAMES.get(site, site)
-            for site in sites
-        ]
+        friendly_sites = [GOOGLE_APP_NAMES.get(site, site) for site in sites]
         speech_parts.append("Blocked websites: " + ", ".join(friendly_sites) + ".")
     else:
         speech_parts.append("No blocked websites.")
@@ -254,12 +261,11 @@ def load_blocklist():
                 elif current_section in ("apps", "sites"):
                     data[current_section].append(clean)
     else:
-        # Create default blocklist.txt if it doesn't exist yet, UPDATE TO BE BASED ON VENKY PREFERENCE
-        data["apps"] = ["notepad.exe", "calculatorapp.exe", "discord.exe"]
-        data["sites"] = ["youtube.com", "reddit.com", "netflix.com"]
+        # Use docs.google.com/spreadsheets instead of sheets.google.com
+        data["apps"] = ["whatsapp.root.exe", "discord.exe"]
+        data["sites"] = ["mail.google.com", "docs.google.com/spreadsheets", "chat.google.com", "slack.com"]
         save_blocklist(data)
 
-    #history file to keep track of when things were added
     if os.path.exists(HISTORY_FILE):
         with open(HISTORY_FILE, "r", encoding="utf-8") as f:
             data["history"] = [line.strip().lower() for line in f if line.strip()]
@@ -272,20 +278,20 @@ blocklist = load_blocklist()
 #Audio chimes for different actions
 def _play_block_tones(): 
     # Descending tone chime (600 Hz -> 400 Hz) = Blocked
-    winsound.Beep(400, 250)
+    winsound.Beep(440, 350)
     
 def _play_undo_tones():
     # Rising tone chime (400 Hz -> 550 Hz -> 700 Hz) = Removed / Unblocked
-    winsound.Beep(700, 200)
+    winsound.Beep(578, 350)
 
 def _play_empty_tones():
     # Low double-thud (250 Hz -> 250 Hz) = Nothing left in history to undo
     winsound.Beep(250, 120)
-    time.sleep(0.05)
+    time.sleep(0.03)
     winsound.Beep(250, 120)
 
 def _play_add_tones():
-    winsound.Beep(900,250)
+    winsound.Beep(2314,250)
 
 def play_block_chime():
     global last_chime_time
@@ -327,29 +333,27 @@ def get_browser_url():
 
 def extract_base_domain(url):
     """
-    - For standard sites (e.g., ://slack.com) -> returns 'slack.com'
-    - For Google apps (e.g., ://google.com...) -> returns '://google.com'
-    - For Google Docs/Sheets/Slides (e.g., ://google.com...) -> returns 'application://google.com'
+    - Standard sites (e.g., https://slack.com/messages) -> 'slack.com'
+    - Google subdomains (e.g., https://mail.google.com/mail/u/0) -> 'mail.google.com'
+    - Google Docs suite (e.g., https://docs.google.com/spreadsheets/d/123) -> 'docs.google.com/spreadsheets'
     """
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
-        
+
     parsed = urlparse(url)
-    host = parsed.netloc.split(":")[0].lower()  # e.g., '://google.com'
-    path_parts = [p for p in parsed.path.lower().split("/") if p]  # e.g., ['spreadsheets', 'd', '123']
+    host = parsed.netloc.split(":")[0].lower()
+    path_parts = [p for p in parsed.path.lower().split("/") if p]
 
     # Special handling for Google ecosystem apps
     if host == "google.com" or host.endswith(".google.com"):
-        # Distinguish Docs, Sheets, Slides, and Forms under ://google.com
-        if host == "://google.com" and path_parts:
-            app_type = path_parts[0]  # 'document', 'spreadsheets', 'presentation', or 'forms'
-            if app_type in ("document", "spreadsheets", "presentation", "forms"):
-                return f"://google.com/{app_type}"
-        
-        # Keep the specific Google subdomain
+        if host == "docs.google.com" and path_parts:
+            # Handle optional account index paths like /spreadsheets/u/0/... or /u/0/spreadsheets/...
+            for app_type in ("document", "spreadsheets", "presentation", "forms"):
+                if app_type in path_parts[:3]:
+                    return f"docs.google.com/{app_type}"
         return host
 
-    # Standard behavior for all other websites (slack.com, youtube.com, etc.)
+    # Standard behavior for all other websites
     parts = host.split(".")
     if len(parts) >= 2:
         return ".".join(parts[-2:])
@@ -441,13 +445,12 @@ def check_and_block():
     if proc_name in BROWSERS:
         url = get_browser_url()
         if url:
-            for site in blocklist["sites"]:
-                if site in url:
-                    print(f"Blocked site detected: {site}")
-                    play_block_chime()
-                    pyautogui.hotkey('ctrl', 'w')
-                    time.sleep(0.5)
-                    break
+            current_site = extract_base_domain(url)
+            if current_site in blocklist["sites"]:
+                print(f"Blocked site detected: {current_site}")
+                play_block_chime()
+                pyautogui.hotkey('ctrl', 'w')
+                time.sleep(0.5)
 
 if __name__ == "__main__":
     auto.UIAutomationInitializerInThread()
